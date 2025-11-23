@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>🗳️ Anonymous FHE Voting</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&display=swap" rel="stylesheet">
+
+  <style>
+      :root {
+          --bg-color: #0d1117;
+          --card-color: #161b22;
+          --border-color: #21262d;
+          --text-color: #c9d1d9;
+          --highlight-color: #58a6ff;
+          --success-color: #3fb950;
+          --error-color: #f85149;
+          --font-mono: 'Space Mono', monospace;
+          --font-sans: 'Outfit', sans-serif;
+          --br-radius: 12px;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: var(--font-mono); background-color: var(--bg-color); color: var(--text-color); min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 30px 15px; gap: 25px; }
+      h1 { font-family: var(--font-sans); font-size: 28px; margin: 0; color: var(--highlight-color); }
+
+      header { width: 100%; max-width: 1200px; display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; background-color: var(--card-color); border: 1px solid var(--border-color); border-radius: var(--br-radius); }
+
+      .main-container {
+          display: flex;
+          flex-wrap: wrap;
+          width: 100%;
+          max-width: 1200px;
+          gap: 25px;
+      }
+
+      .voting-block, .results-block {
+          flex: 1;
+          min-width: 350px;
+          background-color: var(--card-color);
+          border: 1px solid var(--border-color);
+          border-radius: var(--br-radius);
+          padding: 25px;
+      }
+
+      label { display: block; font-size: 14px; margin-top: 15px; margin-bottom: 5px; color: var(--text-color); font-weight: 700; }
+      input { width: 100%; padding: 12px; border-radius: 6px; border: 1px solid var(--border-color); background-color: var(--bg-color); color: var(--text-color); font-family: var(--font-mono); font-size: 16px; }
+      button { cursor: pointer; border: none; border-radius: 6px; padding: 12px 20px; font-weight: 700; font-family: var(--font-sans); transition: all 0.2s; margin-top: 10px; }
+      .btn-primary { background-color: var(--highlight-color); color: var(--bg-color); }
+      .btn-secondary { background-color: #30363d; color: var(--text-color); }
+
+      #votingLog {
+          height: 250px;
+          overflow-y: auto;
+          border: 1px solid var(--border-color);
+          padding: 10px;
+          border-radius: 6px;
+          background-color: #010409;
+          font-size: 14px;
+          white-space: pre-wrap;
+          margin-top: 10px;
+      }
+      .log-line.step { color: var(--highlight-color); }
+      .log-line.success { color: var(--success-color); }
+      .log-line.error { color: var(--error-color); }
+      .log-line.handle { color: #f08047; }
+      #countLabel { font-size: 14px; margin-left: 10px; color: var(--success-color); }
+
+      .results-section {
+          padding: 0;
+          border: none;
+          background-color: transparent;
+      }
+      .results-section h3 {
+          margin-top: 0;
+          padding-bottom: 10px;
+          border-bottom: 1px solid var(--border-color);
+      }
+
+
+      #aggregateHandle {
+          font-size: 14px;
+          word-break: break-all;
+          width: 100%;
+      }
+
+
+      @media (max-width: 700px) {
+          .main-container {
+              flex-direction: column;
+              max-width: 600px;
+          }
+          .voting-block, .results-block {
+              min-width: unset;
+          }
+          header {
+              flex-direction: column;
+              align-items: flex-start;
+              gap: 10px;
+              max-width: 600px;
+          }
+      }
+  </style>
+</head>
+<body>
+<header>
+  <h1>🗳️ Anonymous FHE Voting</h1>
+  <div id="walletInfo">
+    <span id="netLabel">NETWORK: OFFLINE</span>
+    <span id="addrLabel">WALLET: DISCONNECTED</span>
+    <button id="connectBtn">🔌 Connect Wallet</button>
+    <span id="countLabel">Candidates: N/A</span>
+  </div>
+</header>
+
+<div class="main-container">
+
+  <div id="votingInterface" class="voting-block">
+    <h2>1. Cast Your Anonymous Vote</h2>
+    <p style="color: #8b949e; font-size: 14px;">Voting is always open. Please select a candidate index (0 to N-1).</p>
+
+    <label for="candidateIdInput">Candidate ID (Index: 0 to N-1)</label>
+    <input id="candidateIdInput" type="number" min="0" max="254" value="0" placeholder="Enter Candidate Index (0-based)" />
+
+    <button id="submitVoteBtn" class="btn-primary" disabled>🔒 Encrypt & Submit Vote</button>
+
+    <div id="statusBox" class="status-box">Ready to connect wallet.</div>
+
+    <h3 style="margin-top: 20px;">Voting Log</h3>
+    <div id="votingLog">
+      <div class="log-line">Waiting for connection...</div>
+    </div>
+  </div>
+  <div class="results-block">
+    <h2>2. Results & Decryption</h2>
+    <hr style="border-color: var(--border-color); margin-bottom: 5px;">
+
+    <div class="results-section">
+      <h3>Retrieve Encrypted Sum Handle</h3>
+      <label for="sumHandleIndexInput">Candidate Index</label>
+      <input id="sumHandleIndexInput" type="number" min="0" value="0" placeholder="Candidate index to query (0-based)" />
+      <button id="getSumHandleBtn" class="btn-secondary">🔑 Get Encrypted Sum Handle</button>
+      <div id="aggregateHandle" class="log-line handle" style="font-size: 13px; padding: 5px; background: #010409; border-radius: 4px; margin-top: 10px; word-break: break-all;">Latest Handle: —</div>
+    </div>
+
+    <hr style="border-color: var(--border-color); margin: 5px 0 20px 0;">
+
+    <div class="results-section" id="decryptSumInterface">
+      <h3>Decrypt Encrypted Sum</h3>
+      <p style="color: #8b949e; font-size: 13px;">Requires decryption permission (Owner or granted address).</p>
+
+      <label for="handleToDecryptInput">Handle to Decrypt (Copied Automatically)</label>
+      <input id="handleToDecryptInput" type="text" placeholder="Paste the encrypted handle here" />
+
+      <button id="decryptSumBtn" class="btn-tertiary">🔓 Decrypt Sum (Votes)</button>
+
+      <div id="decryptedResult">
+        Decrypted Votes: <span id="decryptedVotes">N/A</span>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+
+<script type="module">
+  import { BrowserProvider, Contract, getAddress } from "https://cdn.jsdelivr.net/npm/ethers@6.13.4/+esm";
+  import {
+    initSDK,
+    createInstance,
+    SepoliaConfig
+  } from "https://cdn.zama.org/relayer-sdk-js/0.3.0-5/relayer-sdk-js.js";
+
+  // Configuration
+  const CONFIG = {
+    CONTRACT_ADDRESS: "0xae88d177f4C3E7141Ac770eC36133C854c298c54",
+    RELAYER_URL: "https://relayer.testnet.zama.cloud",
+    CHAIN_ID_HEX: "0xaa36a7", // Sepolia Chain ID: 11155111
+  };
+
+  // ABI
+  const ABI = [
+    {
+      inputs: [
+        { internalType: "externalEuint8", name: "encCandidate", type: "bytes32" },
+        { internalType: "bytes", name: "attestation", type: "bytes" },
+      ],
+      name: "submitVote",
+      outputs: [{ internalType: "bytes32", name: "", type: "bytes32" }],
+      stateMutability: "nonpayable",
+      type: "function",
+    },
+    {
+      inputs: [{ internalType: "uint8", name: "candidateIndex", type: "uint8" }],
+      name: "sumHandle",
+      outputs: [{ internalType: "bytes32", name: "", type: "bytes32" }],
+      stateMutability: "view",
+      type: "function",
+    },
+    {
+      inputs: [],
+      name: "candidateCount",
+      outputs: [{ internalType: "uint8", name: "", type: "uint8" }],
+      stateMutability: "view",
+      type: "function",
+    },
+  ];
+
+  // --- DOM & Helper Functions ---
+  const $ = (s) => document.querySelector(s);
+  const log = (msg, type = '') => {
+    const logElement = document.getElementById('votingLog');
+    const newLine = document.createElement('div');
+    newLine.className = 'log-line ' + type;
+    newLine.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    logElement.prepend(newLine);
+  };
+  const setStatus = (t) => ($("#statusBox").textContent = t);
+  const setSumHandle = (handle) => {
+    $("#aggregateHandle").textContent = `Latest Handle: ${handle}`;
+  };
+
+  let provider, signer, address, contract, relayer;
+
+  // --- UTILITY: Check Candidate Count ---
+  async function checkCandidateCount() {
+    if (!contract) return;
+    try {
+      const count = await contract.candidateCount();
+      $("#countLabel").textContent = `Candidates: ${count}`;
+      const numCount = parseInt(count);
+      // Оновлюємо ліміти вводу
+      $("#candidateIdInput").max = numCount > 0 ? numCount - 1 : 0;
+      $("#sumHandleIndexInput").max = numCount > 0 ? numCount - 1 : 0;
+    } catch (e) {
+      $("#countLabel").textContent = `Candidates: Error (Check contract)`;
+      console.error("Failed to check candidate count:", e);
+    }
+  }
+
+  // --- CONNECT WALLET & INIT SDK ---
+  async function connect() {
+    if (!window.ethereum) {
+      setStatus("❌ Please install MetaMask/Web3 Wallet.");
+      return;
+    }
+    if (CONFIG.CONTRACT_ADDRESS === "0x...") {
+      setStatus("❌ ERROR: Please update CONFIG.CONTRACT_ADDRESS with your deployed address!");
+      return;
+    }
+
+    try {
+      log("🧩 Initializing connection...");
+      provider = new BrowserProvider(window.ethereum);
+
+      await provider.send("eth_requestAccounts", []);
+      const net = await provider.getNetwork();
+      if (net.chainId !== 11155111n) {
+        await provider.send("wallet_switchEthereumChain", [{ chainId: CONFIG.CHAIN_ID_HEX }]);
+      }
+
+      signer = await provider.getSigner();
+      address = await signer.getAddress();
+      contract = new Contract(CONFIG.CONTRACT_ADDRESS, ABI, signer);
+
+      log("⚙️ Initializing Zama SDK...");
+      await initSDK();
+      relayer = await createInstance({
+        ...SepoliaConfig,
+        relayerUrl: CONFIG.RELAYER_URL,
+        network: window.ethereum
+      });
+      log(`✅ Relayer instance created for address ${address.slice(0, 6)}...`, 'success');
+
+      await checkCandidateCount();
+
+      // Update UI
+      $("#addrLabel").textContent = `WALLET: ${address.slice(0, 6)}…`;
+      $("#netLabel").textContent = `NETWORK: Sepolia`;
+      $("#connectBtn").textContent = "✅ Connected";
+      $("#connectBtn").disabled = true;
+      $("#submitVoteBtn").disabled = false;
+      setStatus(`Wallet connected. Cast your anonymous vote.`);
+
+    } catch (e) {
+      log(`❌ Connection failed: ${e.message || e}`, 'error');
+      setStatus("❌ Connection error. Check console.");
+    }
+  }
+  $("#connectBtn").addEventListener("click", connect);
+
+  // --- VOTING: SUBMIT VOTE ---
+  $("#submitVoteBtn").addEventListener("click", async () => {
+    if (!relayer || !contract) return setStatus("Error: Connect wallet first.");
+
+    try {
+      const candidateIdInput = $("#candidateIdInput").value;
+      const candidateId = parseInt(candidateIdInput);
+
+      // Validation
+      if (isNaN(candidateId) || candidateId < 0 || candidateId > 254) {
+        throw new Error("Invalid Candidate Index (must be 0-254).");
+      }
+
+      setStatus(`1/3: Encrypting vote for Candidate ${candidateId}...`);
+      log(`STEP 1: Starting encryption for Candidate ${candidateId}`, 'step');
+
+      // 1. Encrypt Input (euint8 for a candidate index)
+      const encryptedInput = relayer.createEncryptedInput(CONFIG.CONTRACT_ADDRESS, address);
+      encryptedInput.add8(BigInt(candidateId));
+
+      const { handles, inputProof } = await encryptedInput.encrypt();
+      const encryptedCandidateHandle = handles[0];
+
+      log(`✅ Encryption Complete. Handle: ${encryptedCandidateHandle.slice(0, 10)}...`, 'success');
+
+      setStatus(`2/3: Submitting vote transaction...`);
+      log("STEP 2: Submitting submitVote transaction...", 'step');
+
+      // 2. Send Transaction (без teamId)
+      const tx = await contract.submitVote(
+        encryptedCandidateHandle,
+        inputProof,
+        { gasLimit: 5_000_000 }
+      );
+
+      log(`⛓️ Transaction Sent. Hash: ${tx.hash.slice(0, 10)}...`, 'handle');
+      const receipt = await tx.wait();
+      log(`✅ Transaction Confirmed in Block ${receipt.blockNumber}.`, 'success');
+
+      setStatus("✅ Vote successfully submitted and aggregated (anonymously).");
+
+    } catch (e) {
+      const errorMessage = e.message ? (e.message.split('(')[0] || e.message) : e;
+      log(`❌ FAILED: ${errorMessage}`, 'error');
+      setStatus("❌ Transaction failed. See log for details.");
+    }
+  });
+
+  // --- RESULTS: GET SUM HANDLE ---
+  $("#getSumHandleBtn").addEventListener("click", async () => {
+    if (!contract) return setStatus("Error: Connect wallet first.");
+    try {
+      const candidateIndexInput = $("#sumHandleIndexInput").value;
+      const candidateIndex = parseInt(candidateIndexInput);
+
+      if (isNaN(candidateIndex) || candidateIndex < 0 || candidateIndex > 255) {
+        throw new Error("Invalid Index (must be 0-255).");
+      }
+
+      log(`STEP: Querying sum handle for Candidate ${candidateIndex}...`, 'step');
+
+      const handle = await contract.sumHandle(candidateIndex);
+
+      setSumHandle(handle);
+      log(`📥 Encrypted Sum Handle for Candidate ${candidateIndex}: ${handle.slice(0, 10)}...`, 'handle');
+      setStatus(`Handle retrieved. The owner can decrypt this.`);
+
+    } catch (e) {
+      log(`❌ FAILED to get handle: ${e.message || e}`, 'error');
+      setStatus("❌ Failed to retrieve sum handle.");
+      setSumHandle("ERROR");
+    }
+  });
+
+  // --- RESULTS: DECRYPT SUM ---
+  $("#decryptSumBtn").addEventListener("click", async () => {
+    try {
+      if (!relayer) {
+        setStatus("Error: Connect wallet and init relayer first.");
+        return;
+      }
+
+      const input = $("#handleToDecryptInput").value.trim();
+      const handle = String(input);
+
+      if (!handle || !handle.startsWith("0x") || handle.length !== 66) {
+        setStatus("❌ Invalid handle format. Must be 32 bytes (0x...)");
+        return;
+      }
+
+      setStatus(`1/2: Decrypting handle ${handle.slice(0, 10)}...`);
+      log(`STEP 1: Starting decryption via FHEVM SDK.`, "step");
+
+      const keypair = relayer.generateKeypair();
+      const startTs = Math.floor(Date.now()/1000).toString();
+      const days = '7';
+      const provider2 = new BrowserProvider(window.ethereum);
+      const signer2 = await provider2.getSigner();
+      const eip = relayer.createEIP712(keypair.publicKey, [getAddress(CONFIG.CONTRACT_ADDRESS)], startTs, days);
+      log('📝 Preparing EIP-712 structure for **Relayer Authorization**', 'step');
+      const signature = await signer2.signTypedData(
+        eip.domain,
+        { UserDecryptRequestVerification: eip.types.UserDecryptRequestVerification },
+        eip.message
+      );
+      // ✅ Використовуємо userDecrypt() згідно з офіційною документацією
+      const decryptedArr = await relayer.userDecrypt(
+        [{ handle: handle, contractAddress: getAddress(CONFIG.CONTRACT_ADDRESS) }],
+        keypair.privateKey,
+        keypair.publicKey,
+        signature.replace(/^0x/, ''),
+        [getAddress(CONFIG.CONTRACT_ADDRESS)],
+        await signer2.getAddress(),
+        startTs,
+        days
+      );
+
+      // SDK повертає масив BigInt значень
+      const decryptedBigInt = decryptedArr[input];
+      console.log('decryptedArr', decryptedArr)
+      const votes = Number(decryptedBigInt);
+
+      log(`✅ Decryption Successful! Votes: ${votes}`, "success");
+
+      $("#decryptedVotes").textContent = votes;
+      $("#decryptedResult").style.display = "block";
+      setStatus("✅ Decryption complete. See results below.");
+    } catch (e) {
+      console.error("Decrypt error:", e);
+      const msg = e.message || String(e);
+      log(`❌ DECRYPTION FAILED: ${msg}`, "error");
+      setStatus("❌ Decryption failed. Check console. (Are you authorized or is handle public?)");
+      $("#decryptedResult").style.display = "none";
+    }
+  });
+
+</script>
+</body>
+</html>
